@@ -1,30 +1,41 @@
 {
   "expo": {
-    "name": "My App",
-    "slug": "my-app",
+    "name": "SurakshaSetu",
+    "slug": "surakshasetu",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "myapp",
-    "userInterfaceStyle": "automatic",
+    "scheme": "surakshasetu",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#003366"
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.myapp"
+      "bundleIdentifier": "com.myapp",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "SurakshaSetu uses your location to show nearby road hazards and calculate local risk scores.",
+        "NSCameraUsageDescription": "SurakshaSetu uses the camera to capture road hazard images for reporting.",
+        "NSPhotoLibraryUsageDescription": "SurakshaSetu accesses your photo library to attach images to hazard reports."
+      }
     },
     "android": {
       "package": "com.myapp",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#003366",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
@@ -37,7 +48,20 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "SurakshaSetu accesses your photos to attach images to hazard reports.",
+          "cameraPermission": "SurakshaSetu uses the camera to capture road hazard images."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SurakshaSetu uses your location to show nearby road hazards and calculate local risk scores."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
