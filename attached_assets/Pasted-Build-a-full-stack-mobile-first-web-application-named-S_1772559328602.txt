@@ -1,0 +1,260 @@
+Build a full-stack mobile-first web application named “SurakshaSetu” – an AI-powered Road Risk Intelligence and Hazard Reporting platform for citizens.
+
+The app must look professional, government-grade, clean, and trustworthy.
+
+Use a modern, scalable architecture.
+
+🏗 Tech Stack Requirements
+
+Frontend:
+
+React.js (with Vite)
+
+Tailwind CSS for styling
+
+React Router for navigation
+
+Leaflet.js for interactive maps
+
+Backend:
+
+Node.js with Express
+
+REST API structure
+
+JWT authentication
+
+Multer for image uploads
+
+Database:
+
+PostgreSQL (or SQLite for prototype)
+
+Tables for users, hazard_reports, risk_zones, alerts
+
+Optional AI Simulation:
+
+Basic risk score calculation logic
+
+Severity classification simulation
+
+📱 Core Features to Implement
+1️⃣ Authentication System
+
+OTP-style login simulation (no real SMS needed)
+
+Google login button (mock version acceptable)
+
+JWT-based session handling
+
+2️⃣ Home Dashboard
+
+Display:
+
+Auto-detected location (browser geolocation API)
+
+Risk Score (simulated calculation)
+
+Risk level indicator:
+
+Green (Safe)
+
+Yellow (Moderate)
+
+Red (High)
+
+Active Alerts section
+
+Quick action buttons:
+
+Report Hazard
+
+View Risk Map
+
+Emergency Risk Corridor
+
+Safety Insights
+
+3️⃣ Risk Map Page
+
+Leaflet interactive map
+
+Show sample geo-coordinates
+
+Display:
+
+Risk zones (colored circles or polygons)
+
+Clickable markers
+
+Bottom info panel showing:
+
+Risk score
+
+Main cause
+
+Accident trend
+
+4️⃣ Report Hazard Page
+
+Upload image
+
+Dropdown hazard type:
+
+Pothole
+
+Broken streetlight
+
+Waterlogging
+
+Dangerous curve
+
+Auto-capture location
+
+Submit form to backend
+
+Store in database
+
+Show success message
+
+5️⃣ My Reports Page
+
+Fetch user’s submitted reports
+
+Display:
+
+Image preview
+
+Location
+
+Hazard type
+
+Status:
+
+Under Review
+
+Verified
+
+Action Initiated
+
+Resolved
+
+6️⃣ Emergency Risk Corridor Page
+
+Display simulated high-risk zone
+
+Show:
+
+Risk score
+
+Activation reason
+
+Safety advisory message
+
+Duration
+
+Highlight corridor visually on map
+
+7️⃣ Safety Insights Page
+
+Display charts using Chart.js
+
+Show:
+
+Monthly accident trend
+
+Night vs Day risk
+
+Weather impact simulation
+
+🎨 UI Requirements
+
+Clean white background
+
+Deep blue primary color
+
+Red/yellow/green only for risk levels
+
+Rounded cards
+
+Soft shadows
+
+Professional icons
+
+Minimal clutter
+
+Government/public safety look
+
+🧠 Risk Score Simulation Logic
+
+Create a simple formula:
+
+risk_score =
+(accident_density * 0.4) +
+(weather_risk * 0.2) +
+(hazard_reports_count * 0.2) +
+(traffic_density * 0.2)
+
+Generate random mock data for prototype.
+
+Display score dynamically.
+
+🗂 Folder Structure
+
+Frontend:
+
+/pages
+
+/components
+
+/services
+
+/context
+
+Backend:
+
+/routes
+
+/controllers
+
+/models
+
+/middleware
+
+Keep code modular and clean.
+
+📦 Deliverables
+
+Fully functional local prototype
+
+Clean UI
+
+Working API routes
+
+Map visualization
+
+Risk scoring simulation
+
+Image upload storage
+
+Dashboard integration
+
+⚡ Important
+
+Code must be:
+
+Well structured
+
+Commented
+
+Production-ready style
+
+Easily extendable for real AI integration later
+
+🏁 Final Output Goal
+
+The application should feel like:
+
+An official national road safety intelligence app that could be adopted by a Ministry of Transport.
+
+Focus on usability, intelligence, and clarity.
