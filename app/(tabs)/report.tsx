@@ -75,23 +75,82 @@ export default function ReportScreen() {
     }
   };
 
+  const reverseGeocodeNominatim = async (lat: number, lng: number): Promise<string> => {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+        { headers: { 'Accept-Language': 'en' } }
+      );
+      const data = await res.json();
+      const a = data.address ?? {};
+      const parts = [
+        a.neighbourhood || a.suburb || a.quarter,
+        a.city_district || a.town || a.city || a.village,
+        a.state,
+      ].filter(Boolean) as string[];
+      return parts.length > 0 ? parts.join(', ') : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    } catch {
+      return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    }
+  };
+
   const detectLocation = async () => {
     setIsLocating(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === 'granted') {
-        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        const geo = await Location.reverseGeocodeAsync(loc.coords);
-        if (geo[0]) {
-          setLocationText(
-            [geo[0].name, geo[0].district, geo[0].city]
-              .filter(Boolean)
-              .join(', ') + ', India'
-          );
+      if (Platform.OS === 'web') {
+        if (!navigator?.geolocation) {
+          Alert.alert('Not Supported', 'Location detection is not available in this browser.');
+          return;
         }
+        const position = await new Promise<GeolocationPosition>((resolve, reject) =>
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            timeout: 12000,
+          })
+        );
+        const { latitude, longitude } = position.coords;
+        const label = await reverseGeocodeNominatim(latitude, longitude);
+        setLocationText(label);
+      } else {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert(
+            'Permission Required',
+            'Please allow location access in your device settings to auto-detect your location.',
+            [{ text: 'OK' }]
+          );
+          return;
+        }
+        const loc = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        const { latitude, longitude } = loc.coords;
+        let label = '';
+        try {
+          const geo = await Location.reverseGeocodeAsync({ latitude, longitude });
+          if (geo[0]) {
+            const parts = [
+              geo[0].name,
+              geo[0].district || geo[0].subregion,
+              geo[0].city,
+            ].filter(Boolean);
+            label = parts.join(', ');
+          }
+        } catch {
+          label = '';
+        }
+        setLocationText(label || (await reverseGeocodeNominatim(latitude, longitude)));
       }
-    } catch {
-      setLocationText('New Delhi, India');
+    } catch (err: any) {
+      if (err?.code === 1) {
+        Alert.alert('Permission Denied', 'Location access was denied. Please enter your location manually.');
+      } else if (err?.code === 2) {
+        Alert.alert('Location Unavailable', 'Could not determine your position. Please enter it manually.');
+      } else if (err?.code === 3) {
+        Alert.alert('Timed Out', 'Location detection took too long. Please try again or enter manually.');
+      } else {
+        Alert.alert('Error', 'Could not detect location. Please enter it manually.');
+      }
     } finally {
       setIsLocating(false);
     }
@@ -286,9 +345,17 @@ export default function ReportScreen() {
                 onChangeText={setLocationText}
               />
             </View>
-            <TouchableOpacity style={styles.detectBtn} onPress={detectLocation} disabled={isLocating}>
+            <TouchableOpacity
+              style={[styles.detectBtn, isLocating && styles.detectBtnLoading]}
+              onPress={detectLocation}
+              disabled={isLocating}
+              activeOpacity={0.85}
+            >
               {isLocating ? (
-                <ActivityIndicator size="small" color={Colors.primary} />
+                <>
+                  <ActivityIndicator size="small" color={Colors.primary} />
+                  <Text style={styles.detectText}>Detecting...</Text>
+                </>
               ) : (
                 <>
                   <Ionicons name="navigate" size={16} color={Colors.primary} />
@@ -482,6 +549,11 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: Colors.border,
     backgroundColor: Colors.background,
+    minWidth: 100,
+    justifyContent: 'center',
+  },
+  detectBtnLoading: {
+    opacity: 0.7,
   },
   detectText: {
     fontSize: 13,
