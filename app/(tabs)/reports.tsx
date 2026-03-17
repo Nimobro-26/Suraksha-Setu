@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   RefreshControl,
   Image,
@@ -206,26 +207,27 @@ export default function ReportsScreen() {
       </View>
 
       {/* Filters */}
-      <FlatList
-        data={FILTER_OPTIONS}
+      <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filters}
-        keyExtractor={item => item}
-        renderItem={({ item }) => (
+      >
+        {FILTER_OPTIONS.map(item => (
           <TouchableOpacity
+            key={item}
             style={[styles.filterChip, filter === item && styles.filterChipActive]}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               setFilter(item);
             }}
+            activeOpacity={0.85}
           >
             <Text style={[styles.filterText, filter === item && styles.filterTextActive]}>
               {item}
             </Text>
           </TouchableOpacity>
-        )}
-      />
+        ))}
+      </ScrollView>
 
       {filtered.length === 0 ? (
         <View style={styles.empty}>
@@ -287,6 +289,8 @@ const styles = StyleSheet.create({
   filters: {
     paddingHorizontal: 20,
     paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
   filterChip: {
@@ -296,6 +300,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderWidth: 1.5,
     borderColor: Colors.border,
+    alignSelf: 'flex-start',
+    flexShrink: 0,
   },
   filterChipActive: {
     backgroundColor: Colors.primary,
