@@ -50,45 +50,51 @@ function MapView({
 
   const pct = (v: number, max: number) => (v / 100) * max;
 
+  const GRID_COLS = 9;
+  const GRID_ROWS = 7;
+
   return (
     <View style={mapStyles.container}>
       <Svg width={svgWidth} height={svgHeight}>
-        <Rect x="0" y="0" width={svgWidth} height={svgHeight} fill="#E8F4FD" rx="16" />
+        {/* Background */}
+        <Rect x="0" y="0" width={svgWidth} height={svgHeight} fill="#DAEEF8" rx="16" />
 
-        {[...Array(8)].map((_, i) => (
+        {/* Grid lines */}
+        {[...Array(GRID_ROWS + 1)].map((_, i) => (
           <Line
             key={`hg${i}`}
             x1={0}
-            y1={(svgHeight / 8) * i}
+            y1={(svgHeight / GRID_ROWS) * i}
             x2={svgWidth}
-            y2={(svgHeight / 8) * i}
-            stroke="#D1E9F5"
+            y2={(svgHeight / GRID_ROWS) * i}
+            stroke="#B8DFF0"
             strokeWidth="1"
           />
         ))}
-        {[...Array(10)].map((_, i) => (
+        {[...Array(GRID_COLS + 1)].map((_, i) => (
           <Line
             key={`vg${i}`}
-            x1={(svgWidth / 10) * i}
+            x1={(svgWidth / GRID_COLS) * i}
             y1={0}
-            x2={(svgWidth / 10) * i}
+            x2={(svgWidth / GRID_COLS) * i}
             y2={svgHeight}
-            stroke="#D1E9F5"
+            stroke="#B8DFF0"
             strokeWidth="1"
           />
         ))}
 
+        {/* Roads — white base then dashed overlay */}
         {ROAD_LINES.map((road, i) => (
           <Line
-            key={`r${i}`}
+            key={`rb${i}`}
             x1={pct(road.x1, svgWidth)}
             y1={pct(road.y1, svgHeight)}
             x2={pct(road.x2, svgWidth)}
             y2={pct(road.y2, svgHeight)}
             stroke="#FFFFFF"
-            strokeWidth="8"
+            strokeWidth="10"
             strokeLinecap="round"
-            opacity={0.9}
+            opacity={0.85}
           />
         ))}
         {ROAD_LINES.map((road, i) => (
@@ -98,43 +104,57 @@ function MapView({
             y1={pct(road.y1, svgHeight)}
             x2={pct(road.x2, svgWidth)}
             y2={pct(road.y2, svgHeight)}
-            stroke="#CBD5E1"
-            strokeWidth="6"
+            stroke="#B0C8DC"
+            strokeWidth="2.5"
             strokeLinecap="round"
-            opacity={0.5}
-            strokeDasharray="4 8"
+            strokeDasharray="6 9"
+            opacity={0.9}
           />
         ))}
 
+        {/* Risk zone circles — outer glow → solid fill → white donut */}
         {RISK_ZONES.map(zone => {
           const cx = pct(zone.x, svgWidth);
           const cy = pct(zone.y, svgHeight);
           const color = riskColor(zone.score);
           const isSelected = selectedZone?.id === zone.id;
-          const r = isSelected ? 24 : 18;
+          const R = isSelected ? 26 : 20;
 
           return (
-            <G key={zone.id} onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              onSelectZone(isSelected ? null : zone);
-            }}>
-              <Circle cx={cx} cy={cy} r={r + 10} fill={color} opacity={0.12} />
-              <Circle cx={cx} cy={cy} r={r} fill={color} opacity={0.85} />
+            <G
+              key={zone.id}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                onSelectZone(isSelected ? null : zone);
+              }}
+            >
+              {/* Outer glow */}
+              <Circle cx={cx} cy={cy} r={R + 12} fill={color} opacity={0.15} />
+              {/* Selection ring */}
               {isSelected && (
-                <Circle cx={cx} cy={cy} r={r + 6} fill="none" stroke={color} strokeWidth="2" opacity={0.7} />
+                <Circle cx={cx} cy={cy} r={R + 7} fill="none" stroke={color} strokeWidth="2.5" opacity={0.5} />
               )}
-              <Circle cx={cx} cy={cy} r={6} fill="white" opacity={0.9} />
+              {/* Solid body */}
+              <Circle cx={cx} cy={cy} r={R} fill={color} opacity={0.92} />
+              {/* White donut hole */}
+              <Circle cx={cx} cy={cy} r={R * 0.38} fill="white" opacity={0.95} />
             </G>
           );
         })}
 
-        <Circle cx={pct(50, svgWidth)} cy={pct(50, svgHeight)} r={10} fill={Colors.primary} opacity={0.9} />
-        <Circle cx={pct(50, svgWidth)} cy={pct(50, svgHeight)} r={16} fill={Colors.primary} opacity={0.2} />
-        <Circle cx={pct(50, svgWidth)} cy={pct(50, svgHeight)} r={4} fill="white" />
+        {/* Current location marker */}
+        <Circle cx={pct(50, svgWidth)} cy={pct(50, svgHeight)} r={22} fill={Colors.primary} opacity={0.15} />
+        <Circle cx={pct(50, svgWidth)} cy={pct(50, svgHeight)} r={13} fill={Colors.primary} opacity={0.9} />
+        <Circle cx={pct(50, svgWidth)} cy={pct(50, svgHeight)} r={5} fill="white" />
       </Svg>
 
+      {/* Legend */}
       <View style={mapStyles.legend}>
-        {[{ label: 'Low', color: Colors.riskLow }, { label: 'Moderate', color: Colors.riskMedium }, { label: 'High', color: Colors.riskHigh }].map(l => (
+        {[
+          { label: 'Low', color: Colors.riskLow },
+          { label: 'Moderate', color: Colors.riskMedium },
+          { label: 'High', color: Colors.riskHigh },
+        ].map(l => (
           <View key={l.label} style={mapStyles.legendItem}>
             <View style={[mapStyles.legendDot, { backgroundColor: l.color }]} />
             <Text style={mapStyles.legendText}>{l.label}</Text>

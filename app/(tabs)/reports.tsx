@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import Colors from '@/constants/colors';
 import { useReports, HazardReport, ReportStatus } from '@/context/ReportsContext';
 import * as Haptics from 'expo-haptics';
@@ -25,21 +26,56 @@ const STATUS_CONFIG: Record<ReportStatus, { color: string; icon: keyof typeof Io
 
 const FILTER_OPTIONS: (ReportStatus | 'All')[] = ['All', 'Under Review', 'Verified', 'Action Initiated', 'Resolved'];
 
+const HAZARD_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
+  Pothole: 'ellipse-outline',
+  Waterlogging: 'water-outline',
+  'Broken Streetlight': 'flashlight-outline',
+  'Road Crack': 'git-branch-outline',
+  Debris: 'cube-outline',
+  'Missing Signage': 'warning-outline',
+  'Damaged Guardrail': 'shield-outline',
+};
+
+const HAZARD_BG: Record<string, string[]> = {
+  Pothole: ['#7F1D1D', '#B91C1C'],
+  Waterlogging: ['#0C4A6E', '#0369A1'],
+  'Broken Streetlight': ['#713F12', '#A16207'],
+  'Road Crack': ['#1C1917', '#44403C'],
+  Debris: ['#064E3B', '#065F46'],
+  'Missing Signage': ['#312E81', '#4338CA'],
+  'Damaged Guardrail': ['#4A1D96', '#6D28D9'],
+};
+
 function ReportCard({ report, onDelete }: { report: HazardReport; onDelete: () => void }) {
   const status = STATUS_CONFIG[report.status];
   const date = new Date(report.createdAt);
   const formatted = date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const bgColors = HAZARD_BG[report.hazardType] ?? ['#1E3A5F', '#003366'];
+  const hazardIcon = HAZARD_ICON[report.hazardType] ?? 'alert-circle-outline';
+
+  const sevColor = report.severity === 'High' ? Colors.danger
+    : report.severity === 'Medium' ? Colors.warning : Colors.success;
+  const sevBg = report.severity === 'High' ? Colors.dangerLight
+    : report.severity === 'Medium' ? Colors.warningLight : Colors.successLight;
 
   return (
     <View style={cardStyles.container}>
-      {report.imageUri && (
+      {/* Image / Placeholder */}
+      {report.imageUri ? (
         <Image source={{ uri: report.imageUri }} style={cardStyles.image} />
+      ) : (
+        <LinearGradient colors={bgColors as [string, string]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={cardStyles.imagePlaceholder}>
+          <View style={cardStyles.placeholderIconWrap}>
+            <Ionicons name={hazardIcon} size={30} color="rgba(255,255,255,0.5)" />
+          </View>
+          <View style={cardStyles.placeholderLabel}>
+            <Ionicons name="image-outline" size={14} color="rgba(255,255,255,0.55)" />
+            <Text style={cardStyles.placeholderLabelText}>No photo attached</Text>
+          </View>
+        </LinearGradient>
       )}
-      {!report.imageUri && (
-        <View style={[cardStyles.imagePlaceholder, { backgroundColor: Colors.background }]}>
-          <Ionicons name="image-outline" size={32} color={Colors.textMuted} />
-        </View>
-      )}
+
+      {/* Card Body */}
       <View style={cardStyles.content}>
         <View style={cardStyles.header}>
           <View style={[cardStyles.statusBadge, { backgroundColor: status.bg }]}>
@@ -59,22 +95,8 @@ function ReportCard({ report, onDelete }: { report: HazardReport; onDelete: () =
         </View>
 
         <View style={cardStyles.footer}>
-          <View style={[
-            cardStyles.sevBadge,
-            {
-              backgroundColor: report.severity === 'High' ? Colors.dangerLight
-                : report.severity === 'Medium' ? Colors.warningLight : Colors.successLight
-            }
-          ]}>
-            <Text style={[
-              cardStyles.sevText,
-              {
-                color: report.severity === 'High' ? Colors.danger
-                  : report.severity === 'Medium' ? Colors.warning : Colors.success
-              }
-            ]}>
-              {report.severity}
-            </Text>
+          <View style={[cardStyles.sevBadge, { backgroundColor: sevBg }]}>
+            <Text style={[cardStyles.sevText, { color: sevColor }]}>{report.severity}</Text>
           </View>
           <View style={cardStyles.dateRow}>
             <Ionicons name="calendar-outline" size={12} color={Colors.textMuted} />
@@ -99,13 +121,35 @@ const cardStyles = StyleSheet.create({
   },
   image: {
     width: '100%',
-    height: 140,
+    height: 150,
+    resizeMode: 'cover',
   },
   imagePlaceholder: {
     width: '100%',
-    height: 80,
+    height: 120,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
+  },
+  placeholderIconWrap: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  placeholderLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  placeholderLabelText: {
+    fontSize: 12,
+    fontFamily: 'Inter_400Regular',
+    color: 'rgba(255,255,255,0.55)',
   },
   content: {
     padding: 14,
