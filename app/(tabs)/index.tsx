@@ -247,7 +247,10 @@ export default function HomeScreen() {
           </View>
           <TouchableOpacity
             style={styles.notifBtn}
-            onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/notifications');
+            }}
           >
             {pendingReports > 0 && (
               <View style={styles.notifBadge}>
