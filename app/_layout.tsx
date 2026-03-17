@@ -27,6 +27,10 @@ function RootLayoutNav() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="emergency" options={{ presentation: 'modal' }} />
       <Stack.Screen name="insights" options={{ presentation: 'card' }} />
+      <Stack.Screen name="personal-info" options={{ presentation: 'card' }} />
+      <Stack.Screen name="rewards" options={{ presentation: 'card' }} />
+      <Stack.Screen name="app-settings" options={{ presentation: 'card' }} />
+      <Stack.Screen name="help" options={{ presentation: 'card' }} />
     </Stack>
   );
 }

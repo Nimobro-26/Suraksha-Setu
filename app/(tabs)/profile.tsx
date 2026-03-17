@@ -17,10 +17,10 @@ import { useReports } from '@/context/ReportsContext';
 import * as Haptics from 'expo-haptics';
 
 const MENU_ITEMS = [
-  { id: 'info', label: 'Personal Information', icon: 'person-outline' as const, arrow: true },
-  { id: 'rewards', label: 'My Rewards', icon: 'trophy-outline' as const, arrow: true },
-  { id: 'settings', label: 'App Settings', icon: 'settings-outline' as const, arrow: true },
-  { id: 'help', label: 'Help & Support', icon: 'help-circle-outline' as const, arrow: true },
+  { id: 'info', label: 'Personal Information', icon: 'person-outline' as const, arrow: true, route: '/personal-info' },
+  { id: 'rewards', label: 'My Rewards', icon: 'trophy-outline' as const, arrow: true, route: '/rewards' },
+  { id: 'settings', label: 'App Settings', icon: 'settings-outline' as const, arrow: true, route: '/app-settings' },
+  { id: 'help', label: 'Help & Support', icon: 'help-circle-outline' as const, arrow: true, route: '/help' },
 ];
 
 export default function ProfileScreen() {
@@ -121,7 +121,10 @@ export default function ProfileScreen() {
           <TouchableOpacity
             key={item.id}
             style={styles.menuItem}
-            onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push(item.route as any);
+            }}
             activeOpacity={0.85}
           >
             <View style={styles.menuIcon}>
