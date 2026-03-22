@@ -1,7 +1,15 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { signInAnonymously, onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
 
-interface User {
+export interface User {
   id: string;
   name: string;
   phone: string;
@@ -21,13 +29,9 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const DEFAULT_USER: User = {
-  id: 'user_001',
-  name: 'Rahul Sharma',
-  phone: '+91 98765 43210',
-  city: 'New Delhi',
-  reportsCount: 12,
-  joinedDate: 'Jan 2025',
+const joinedDateStr = () => {
+  const d = new Date();
+  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -35,52 +39,76 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    loadUser();
+    const unsub = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
+      if (firebaseUser) {
+        try {
+          const ref = doc(db, 'users', firebaseUser.uid);
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            setUser({ id: firebaseUser.uid, ...snap.data() } as User);
+          }
+        } catch (e) {
+          console.error('Failed to load user profile:', e);
+        }
+      } else {
+        setUser(null);
+      }
+      setIsLoading(false);
+    });
+    return unsub;
   }, []);
 
-  const loadUser = async () => {
+  const login = async (phone: string, name?: string) => {
+    setIsLoading(true);
     try {
-      const stored = await AsyncStorage.getItem('suraksha_user');
-      if (stored) {
-        setUser(JSON.parse(stored));
+      const cred = await signInAnonymously(auth);
+      const uid = cred.user.uid;
+      const profile: Omit<User, 'id'> = {
+        name: name || 'Citizen',
+        phone,
+        city: 'New Delhi',
+        reportsCount: 0,
+        joinedDate: joinedDateStr(),
+      };
+      const ref = doc(db, 'users', uid);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, { ...profile, createdAt: serverTimestamp() });
+      } else {
+        await updateDoc(ref, { phone, name: name || snap.data().name });
       }
+      const fresh = await getDoc(ref);
+      setUser({ id: uid, ...fresh.data() } as User);
     } catch (e) {
-      console.error('Failed to load user:', e);
+      console.error('Login failed:', e);
+      throw e;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const login = async (phone: string, name?: string) => {
-    const newUser: User = {
-      ...DEFAULT_USER,
-      name: name || DEFAULT_USER.name,
-      phone,
-    };
-    await AsyncStorage.setItem('suraksha_user', JSON.stringify(newUser));
-    setUser(newUser);
-  };
-
   const logout = async () => {
-    await AsyncStorage.removeItem('suraksha_user');
+    await signOut(auth);
     setUser(null);
   };
 
-  const updateUser = (updates: Partial<User>) => {
+  const updateUser = async (updates: Partial<User>) => {
     if (!user) return;
     const updated = { ...user, ...updates };
     setUser(updated);
-    AsyncStorage.setItem('suraksha_user', JSON.stringify(updated));
+    try {
+      const ref = doc(db, 'users', user.id);
+      const { id, ...rest } = updated;
+      await updateDoc(ref, rest as Record<string, unknown>);
+    } catch (e) {
+      console.error('Failed to update user:', e);
+    }
   };
 
-  const value = useMemo(() => ({
-    user,
-    isLoading,
-    isAuthenticated: !!user,
-    login,
-    logout,
-    updateUser,
-  }), [user, isLoading]);
+  const value = useMemo(
+    () => ({ user, isLoading, isAuthenticated: !!user, login, logout, updateUser }),
+    [user, isLoading]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
