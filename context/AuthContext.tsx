@@ -1,5 +1,22 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  ReactNode,
+} from 'react';
+import { Platform, Alert } from 'react-native';
+import {
+  onAuthStateChanged,
+  signOut,
+  signInWithPhoneNumber,
+  GoogleAuthProvider,
+  signInWithPopup,
+  ConfirmationResult,
+  User as FirebaseUser,
+} from 'firebase/auth';
 import {
   doc,
   getDoc,
@@ -7,7 +24,7 @@ import {
   updateDoc,
   serverTimestamp,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 
 export interface User {
   id: string;
@@ -22,109 +39,158 @@ interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (phone: string, name?: string) => Promise<void>;
+  sendPhoneOTP: (phone: string) => Promise<void>;
+  verifyOTP: (code: string) => Promise<'new' | 'existing'>;
+  signInWithGoogle: () => Promise<void>;
+  completeProfile: (name: string) => Promise<void>;
+  updateUser: (updates: Partial<User>) => Promise<void>;
   logout: () => Promise<void>;
-  updateUser: (updates: Partial<User>) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-const DEVICE_ID_KEY = 'suraksha_device_id';
-const USER_KEY = 'suraksha_user';
-
-function generateDeviceId(): string {
-  return 'uid_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-}
-
-async function getOrCreateDeviceId(): Promise<string> {
-  let id = await AsyncStorage.getItem(DEVICE_ID_KEY);
-  if (!id) {
-    id = generateDeviceId();
-    await AsyncStorage.setItem(DEVICE_ID_KEY, id);
-  }
-  return id;
-}
 
 function joinedDateStr(): string {
   return new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    loadUser();
-  }, []);
-
-  const loadUser = async () => {
-    try {
-      const cached = await AsyncStorage.getItem(USER_KEY);
-      if (cached) {
-        const parsed: User = JSON.parse(cached);
-        setUser(parsed);
-        syncFromFirestore(parsed.id).catch(() => {});
-      }
-    } catch (e) {
-      console.error('Failed to load user:', e);
-    } finally {
-      setIsLoading(false);
+async function loadOrCreateFirestoreProfile(firebaseUser: FirebaseUser): Promise<User> {
+  const uid = firebaseUser.uid;
+  const ref = doc(db, 'users', uid);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      return { id: uid, ...snap.data() } as User;
     }
-  };
-
-  const syncFromFirestore = async (uid: string) => {
-    try {
-      const ref = doc(db, 'users', uid);
-      const snap = await getDoc(ref);
-      if (snap.exists()) {
-        const remote = { id: uid, ...snap.data() } as User;
-        setUser(remote);
-        await AsyncStorage.setItem(USER_KEY, JSON.stringify(remote));
-      }
-    } catch {
-    }
-  };
-
-  const login = async (phone: string, name?: string) => {
-    const uid = await getOrCreateDeviceId();
     const profile: User = {
       id: uid,
-      name: name || 'Citizen',
-      phone,
+      name: firebaseUser.displayName || '',
+      phone: firebaseUser.phoneNumber || '',
       city: 'New Delhi',
       reportsCount: 0,
       joinedDate: joinedDateStr(),
     };
+    await setDoc(ref, { ...profile, createdAt: serverTimestamp() });
+    return profile;
+  } catch {
+    return {
+      id: uid,
+      name: firebaseUser.displayName || '',
+      phone: firebaseUser.phoneNumber || '',
+      city: 'New Delhi',
+      reportsCount: 0,
+      joinedDate: joinedDateStr(),
+    };
+  }
+}
 
-    setUser(profile);
-    await AsyncStorage.setItem(USER_KEY, JSON.stringify(profile));
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const confirmationRef = useRef<ConfirmationResult | null>(null);
+  const recaptchaRef = useRef<any>(null);
 
-    try {
-      const ref = doc(db, 'users', uid);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        await setDoc(ref, { ...profile, createdAt: serverTimestamp() });
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        const profile = await loadOrCreateFirestoreProfile(firebaseUser);
+        setUser(profile);
       } else {
-        await updateDoc(ref, { phone, name: name || snap.data().name });
-        const fresh = { id: uid, ...snap.data(), phone, name: name || snap.data().name } as User;
-        setUser(fresh);
-        await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
+        setUser(null);
       }
-    } catch (e) {
-      console.warn('Firestore sync failed, using local profile:', e);
+      setIsLoading(false);
+    });
+    return unsub;
+  }, []);
+
+  const sendPhoneOTP = async (phone: string): Promise<void> => {
+    if (Platform.OS !== 'web') {
+      Alert.alert(
+        'Not Supported',
+        'Phone OTP authentication is only available on the web version. Please use Google Sign-In or open the app in a browser.'
+      );
+      throw new Error('Phone OTP not supported in Expo Go');
+    }
+
+    const formatted = phone.startsWith('+') ? phone : `+91${phone.replace(/\s/g, '')}`;
+
+    const { RecaptchaVerifier } = await import('firebase/auth');
+
+    if (recaptchaRef.current) {
+      try { recaptchaRef.current.clear(); } catch { }
+      recaptchaRef.current = null;
+    }
+
+    recaptchaRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
+      size: 'invisible',
+      callback: () => {},
+      'expired-callback': () => {
+        recaptchaRef.current = null;
+      },
+    });
+
+    const confirmation = await signInWithPhoneNumber(auth, formatted, recaptchaRef.current);
+    confirmationRef.current = confirmation;
+  };
+
+  const verifyOTP = async (code: string): Promise<'new' | 'existing'> => {
+    if (!confirmationRef.current) {
+      throw new Error('No OTP session found. Please request OTP again.');
+    }
+    const result = await confirmationRef.current.confirm(code);
+    const firebaseUser = result.user;
+    const ref = doc(db, 'users', firebaseUser.uid);
+    try {
+      const snap = await getDoc(ref);
+      return snap.exists() && snap.data()?.name ? 'existing' : 'new';
+    } catch {
+      return 'new';
     }
   };
 
-  const logout = async () => {
-    await AsyncStorage.removeItem(USER_KEY);
-    setUser(null);
+  const signInWithGoogle = async (): Promise<void> => {
+    if (Platform.OS !== 'web') {
+      Alert.alert(
+        'Not Supported',
+        'Google Sign-In is only available on the web version. Please open the app in a browser.'
+      );
+      throw new Error('Google Sign-In not supported in Expo Go without a development build');
+    }
+    const provider = new GoogleAuthProvider();
+    provider.addScope('profile');
+    provider.addScope('email');
+    await signInWithPopup(auth, provider);
   };
 
-  const updateUser = async (updates: Partial<User>) => {
+  const completeProfile = async (name: string): Promise<void> => {
+    const firebaseUser = auth.currentUser;
+    if (!firebaseUser) throw new Error('Not authenticated');
+    const uid = firebaseUser.uid;
+    const ref = doc(db, 'users', uid);
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        await updateDoc(ref, { name, phone: firebaseUser.phoneNumber || snap.data().phone || '' });
+      } else {
+        const profile: User = {
+          id: uid,
+          name,
+          phone: firebaseUser.phoneNumber || '',
+          city: 'New Delhi',
+          reportsCount: 0,
+          joinedDate: joinedDateStr(),
+        };
+        await setDoc(ref, { ...profile, createdAt: serverTimestamp() });
+      }
+    } catch { }
+    setUser(prev =>
+      prev ? { ...prev, name, phone: firebaseUser.phoneNumber || prev.phone } : null
+    );
+  };
+
+  const updateUser = async (updates: Partial<User>): Promise<void> => {
     if (!user) return;
     const updated = { ...user, ...updates };
     setUser(updated);
-    await AsyncStorage.setItem(USER_KEY, JSON.stringify(updated));
     try {
       const { id, ...rest } = updated;
       await updateDoc(doc(db, 'users', user.id), rest as Record<string, unknown>);
@@ -133,8 +199,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const logout = async (): Promise<void> => {
+    await signOut(auth);
+    setUser(null);
+  };
+
   const value = useMemo(
-    () => ({ user, isLoading, isAuthenticated: !!user, login, logout, updateUser }),
+    () => ({
+      user,
+      isLoading,
+      isAuthenticated: !!user,
+      sendPhoneOTP,
+      verifyOTP,
+      signInWithGoogle,
+      completeProfile,
+      updateUser,
+      logout,
+    }),
     [user, isLoading]
   );
 

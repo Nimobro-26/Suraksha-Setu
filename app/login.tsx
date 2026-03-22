@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -21,9 +21,25 @@ import * as Haptics from 'expo-haptics';
 
 type Step = 'phone' | 'otp' | 'name';
 
+function getFriendlyError(err: unknown): string {
+  const code = (err as any)?.code || '';
+  if (code === 'auth/invalid-phone-number') return 'Invalid phone number. Include country code or use 10-digit Indian number.';
+  if (code === 'auth/too-many-requests') return 'Too many attempts. Please try again later.';
+  if (code === 'auth/invalid-verification-code') return 'Incorrect OTP. Please check and try again.';
+  if (code === 'auth/code-expired') return 'OTP has expired. Please request a new one.';
+  if (code === 'auth/missing-phone-number') return 'Phone number is required.';
+  if (code === 'auth/quota-exceeded') return 'SMS quota exceeded. Try again later.';
+  if (code === 'auth/popup-closed-by-user') return 'Sign-in was cancelled.';
+  if (code === 'auth/popup-blocked') return 'Popup was blocked. Please allow popups for this site.';
+  if (code === 'auth/cancelled-popup-request') return '';
+  const msg = (err as any)?.message || String(err);
+  if (msg.includes('recaptcha')) return 'reCAPTCHA error. Please refresh and try again.';
+  return msg || 'Something went wrong. Please try again.';
+}
+
 export default function Login() {
   const insets = useSafeAreaInsets();
-  const { login } = useAuth();
+  const { sendPhoneOTP, verifyOTP, signInWithGoogle, completeProfile, user } = useAuth();
   const [step, setStep] = useState<Step>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
@@ -32,6 +48,12 @@ export default function Login() {
   const [error, setError] = useState('');
   const otpRefs = useRef<(TextInput | null)[]>([]);
   const shakeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (user?.name && step === 'name') {
+      setName(user.name);
+    }
+  }, [user, step]);
 
   const shake = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -44,17 +66,24 @@ export default function Login() {
   };
 
   const handleSendOtp = async () => {
-    if (phone.replace(/\s/g, '').length < 10) {
-      setError('Enter a valid mobile number');
+    const stripped = phone.replace(/\s/g, '');
+    if (stripped.length < 10) {
+      setError('Enter a valid 10-digit mobile number');
       shake();
       return;
     }
     setError('');
     setIsLoading(true);
-    await new Promise(r => setTimeout(r, 1200));
-    setIsLoading(false);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setStep('otp');
+    try {
+      await sendPhoneOTP(phone);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setStep('otp');
+    } catch (err) {
+      const msg = getFriendlyError(err);
+      if (msg) { setError(msg); shake(); }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleOtpChange = (val: string, idx: number) => {
@@ -75,32 +104,53 @@ export default function Login() {
   const handleVerifyOtp = async () => {
     const code = otp.join('');
     if (code.length < 6) {
-      setError('Enter the 6-digit OTP');
+      setError('Enter the full 6-digit OTP');
       shake();
       return;
     }
     setError('');
     setIsLoading(true);
-    await new Promise(r => setTimeout(r, 1000));
-    setIsLoading(false);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setStep('name');
+    try {
+      const result = await verifyOTP(code);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (result === 'existing') {
+        router.replace('/(tabs)');
+      } else {
+        setStep('name');
+      }
+    } catch (err) {
+      const msg = getFriendlyError(err);
+      if (msg) { setError(msg); shake(); }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleComplete = async () => {
     setIsLoading(true);
-    await login(phone || '+91 98765 43210', name || undefined);
-    setIsLoading(false);
-    router.replace('/(tabs)');
+    try {
+      await completeProfile(name.trim() || 'Citizen');
+      router.replace('/(tabs)');
+    } catch (err) {
+      setError(getFriendlyError(err));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleGoogleLogin = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setError('');
     setIsLoading(true);
-    await new Promise(r => setTimeout(r, 1500));
-    setIsLoading(false);
-    await login('+91 00000 00000', 'Google User');
-    router.replace('/(tabs)');
+    try {
+      await signInWithGoogle();
+      router.replace('/(tabs)');
+    } catch (err) {
+      const msg = getFriendlyError(err);
+      if (msg) { setError(msg); shake(); }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -108,6 +158,9 @@ export default function Login() {
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      {Platform.OS === 'web' && (
+        <View nativeID="recaptcha-container" style={styles.recaptchaContainer} />
+      )}
       <ScrollView
         contentContainerStyle={[
           styles.container,
@@ -119,9 +172,23 @@ export default function Login() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={22} color={Colors.text} />
-          </TouchableOpacity>
+          {step !== 'phone' ? (
+            <TouchableOpacity
+              onPress={() => {
+                setStep(step === 'name' ? 'otp' : 'phone');
+                setError('');
+              }}
+              style={styles.backBtn}
+            >
+              <Ionicons name="arrow-back" size={22} color={Colors.text} />
+            </TouchableOpacity>
+          ) : router.canGoBack() ? (
+            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+              <Ionicons name="arrow-back" size={22} color={Colors.text} />
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.backBtn} />
+          )}
         </View>
 
         <View style={styles.brandSection}>
@@ -134,8 +201,8 @@ export default function Login() {
           <Text style={styles.brandName}>SurakshaSetu</Text>
           <Text style={styles.brandSub}>
             {step === 'phone' && 'Enter your mobile number to get started'}
-            {step === 'otp' && `OTP sent to ${phone}`}
-            {step === 'name' && 'Complete your profile'}
+            {step === 'otp' && `OTP sent to +91 ${phone}`}
+            {step === 'name' && 'One last step — tell us your name'}
           </Text>
         </View>
 
@@ -153,7 +220,7 @@ export default function Login() {
                   placeholderTextColor={Colors.textMuted}
                   keyboardType="phone-pad"
                   value={phone}
-                  onChangeText={setPhone}
+                  onChangeText={t => { setPhone(t); setError(''); }}
                   maxLength={12}
                   returnKeyType="done"
                   onSubmitEditing={handleSendOtp}
@@ -209,7 +276,7 @@ export default function Login() {
           {step === 'otp' && (
             <>
               <Text style={styles.label}>Enter OTP</Text>
-              <Text style={styles.otpHint}>Use 123456 for demo</Text>
+              <Text style={styles.otpHint}>Check your SMS for a 6-digit code</Text>
               <View style={styles.otpRow}>
                 {otp.map((digit, idx) => (
                   <TextInput
@@ -217,7 +284,7 @@ export default function Login() {
                     ref={r => { otpRefs.current[idx] = r; }}
                     style={[styles.otpBox, digit ? styles.otpBoxFilled : null]}
                     value={digit}
-                    onChangeText={v => handleOtpChange(v.slice(-1), idx)}
+                    onChangeText={v => { handleOtpChange(v.slice(-1), idx); setError(''); }}
                     onKeyPress={({ nativeEvent }) => {
                       if (nativeEvent.key === 'Backspace') handleOtpBackspace(idx);
                     }}
@@ -249,7 +316,14 @@ export default function Login() {
                 </LinearGradient>
               </TouchableOpacity>
 
-              <TouchableOpacity onPress={() => setStep('phone')} style={styles.changeBtn}>
+              <TouchableOpacity
+                onPress={() => {
+                  setStep('phone');
+                  setOtp(['', '', '', '', '', '']);
+                  setError('');
+                }}
+                style={styles.changeBtn}
+              >
                 <Text style={styles.changeText}>Change number</Text>
               </TouchableOpacity>
             </>
@@ -268,7 +342,8 @@ export default function Login() {
                 onSubmitEditing={handleComplete}
                 autoFocus
               />
-              <Text style={styles.nameHint}>Optional — you can update this later</Text>
+              <Text style={styles.nameHint}>You can update this anytime from your profile</Text>
+              {!!error && <Text style={styles.errorText}>{error}</Text>}
 
               <TouchableOpacity
                 style={styles.primaryBtn}
@@ -301,6 +376,13 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
+  recaptchaContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    opacity: 0,
+    pointerEvents: 'none',
+  } as any,
   container: {
     flexGrow: 1,
     backgroundColor: Colors.background,
@@ -391,6 +473,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Inter_400Regular',
     color: Colors.danger,
+    lineHeight: 18,
   },
   primaryBtn: {
     borderRadius: 12,
