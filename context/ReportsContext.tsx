@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   collection,
   addDoc,
@@ -6,6 +7,8 @@ import {
   doc,
   query,
   orderBy,
+  getDocs,
+  setDoc,
   onSnapshot,
   serverTimestamp,
   Timestamp,
@@ -43,9 +46,11 @@ interface ReportsContextValue {
 }
 
 const ReportsContext = createContext<ReportsContextValue | null>(null);
+const STORAGE_KEY = 'suraksha_reports';
 
-const SAMPLE_REPORTS: Omit<HazardReport, 'id'>[] = [
+const SAMPLE_REPORTS: HazardReport[] = [
   {
+    id: 'r001',
     hazardType: 'Pothole',
     location: 'Connaught Place, New Delhi',
     coordinates: { lat: 28.6315, lng: 77.2167 },
@@ -56,6 +61,7 @@ const SAMPLE_REPORTS: Omit<HazardReport, 'id'>[] = [
     updatedAt: '2026-03-01T09:00:00Z',
   },
   {
+    id: 'r002',
     hazardType: 'Broken Streetlight',
     location: 'Lajpat Nagar, New Delhi',
     coordinates: { lat: 28.5677, lng: 77.2433 },
@@ -66,6 +72,7 @@ const SAMPLE_REPORTS: Omit<HazardReport, 'id'>[] = [
     updatedAt: '2026-02-27T14:00:00Z',
   },
   {
+    id: 'r003',
     hazardType: 'Waterlogging',
     location: 'ITO, New Delhi',
     coordinates: { lat: 28.6271, lng: 77.241 },
@@ -77,91 +84,140 @@ const SAMPLE_REPORTS: Omit<HazardReport, 'id'>[] = [
   },
 ];
 
-function toISOString(val: unknown): string {
+function toISO(val: unknown): string {
   if (!val) return new Date().toISOString();
   if (val instanceof Timestamp) return val.toDate().toISOString();
   if (typeof val === 'string') return val;
   return new Date().toISOString();
 }
 
+function parseDoc(d: any): HazardReport {
+  return {
+    id: d.id,
+    hazardType: d.data().hazardType,
+    location: d.data().location ?? '',
+    coordinates: d.data().coordinates ?? { lat: 0, lng: 0 },
+    imageUri: d.data().imageUri,
+    description: d.data().description ?? '',
+    severity: d.data().severity ?? 'Medium',
+    status: d.data().status ?? 'Under Review',
+    createdAt: toISO(d.data().createdAt),
+    updatedAt: toISO(d.data().updatedAt),
+  };
+}
+
 export function ReportsProvider({ children }: { children: ReactNode }) {
   const { user, isLoading: authLoading } = useAuth();
   const [reports, setReports] = useState<HazardReport[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [seeded, setSeeded] = useState(false);
+  const [firestoreAvailable, setFirestoreAvailable] = useState(true);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
-      setReports([]);
+    loadReports();
+  }, [user?.id, authLoading]);
+
+  const loadReports = async () => {
+    setIsLoading(true);
+    try {
+      const cached = await AsyncStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        setReports(JSON.parse(cached));
+      } else {
+        setReports(SAMPLE_REPORTS);
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_REPORTS));
+      }
+    } catch {
+      setReports(SAMPLE_REPORTS);
+    } finally {
       setIsLoading(false);
-      return;
     }
 
-    const col = collection(db, 'users', user.id, 'reports');
+    if (user?.id && firestoreAvailable) {
+      tryFirestoreSync(user.id);
+    }
+  };
+
+  const tryFirestoreSync = (uid: string) => {
+    const col = collection(db, 'users', uid, 'reports');
     const q = query(col, orderBy('createdAt', 'desc'));
 
     const unsub = onSnapshot(
       q,
       async snapshot => {
-        if (snapshot.empty && !seeded) {
-          setSeeded(true);
-          for (const sample of SAMPLE_REPORTS) {
-            await addDoc(col, {
-              ...sample,
-              createdAt: sample.createdAt,
-              updatedAt: sample.updatedAt,
+        setFirestoreAvailable(true);
+        if (snapshot.empty) {
+          const local = await AsyncStorage.getItem(STORAGE_KEY);
+          const localReports: HazardReport[] = local ? JSON.parse(local) : SAMPLE_REPORTS;
+          for (const r of localReports) {
+            const { id, ...data } = r;
+            await setDoc(doc(col, id), {
+              ...data,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
             });
           }
           return;
         }
-
-        const loaded: HazardReport[] = snapshot.docs.map(d => ({
-          id: d.id,
-          hazardType: d.data().hazardType as HazardType,
-          location: d.data().location ?? '',
-          coordinates: d.data().coordinates ?? { lat: 0, lng: 0 },
-          imageUri: d.data().imageUri,
-          description: d.data().description ?? '',
-          severity: d.data().severity ?? 'Medium',
-          status: d.data().status ?? 'Under Review',
-          createdAt: toISOString(d.data().createdAt),
-          updatedAt: toISOString(d.data().updatedAt),
-        }));
-
+        const loaded = snapshot.docs.map(parseDoc);
         setReports(loaded);
-        setIsLoading(false);
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(loaded));
       },
       err => {
-        console.error('Firestore snapshot error:', err);
-        setIsLoading(false);
+        if (err.code === 'permission-denied') {
+          setFirestoreAvailable(false);
+        }
       }
     );
 
     return unsub;
-  }, [user?.id, authLoading]);
+  };
 
   const addReport = async (
     reportData: Omit<HazardReport, 'id' | 'status' | 'createdAt' | 'updatedAt'>
   ) => {
-    if (!user) return;
-    const col = collection(db, 'users', user.id, 'reports');
-    await addDoc(col, {
+    const newReport: HazardReport = {
       ...reportData,
+      id: 'r' + Date.now().toString(36),
       status: 'Under Review',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const updated = [newReport, ...reports];
+    setReports(updated);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+
+    if (user?.id && firestoreAvailable) {
+      try {
+        const col = collection(db, 'users', user.id, 'reports');
+        const { id, ...data } = newReport;
+        await setDoc(doc(col, id), {
+          ...data,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+      }
+    }
   };
 
   const deleteReport = async (id: string) => {
-    if (!user) return;
-    await deleteDoc(doc(db, 'users', user.id, 'reports', id));
+    const updated = reports.filter(r => r.id !== id);
+    setReports(updated);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+
+    if (user?.id && firestoreAvailable) {
+      try {
+        await deleteDoc(doc(db, 'users', user.id, 'reports', id));
+      } catch {
+      }
+    }
   };
 
   const value = useMemo(
     () => ({ reports, isLoading, addReport, deleteReport }),
-    [reports, isLoading, user?.id]
+    [reports, isLoading]
   );
 
   return <ReportsContext.Provider value={value}>{children}</ReportsContext.Provider>;

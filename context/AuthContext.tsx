@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
-import { signInAnonymously, onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   doc,
   getDoc,
@@ -7,7 +7,7 @@ import {
   updateDoc,
   serverTimestamp,
 } from 'firebase/firestore';
-import { auth, db } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 
 export interface User {
   id: string;
@@ -29,66 +29,94 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const joinedDateStr = () => {
-  const d = new Date();
-  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-};
+const DEVICE_ID_KEY = 'suraksha_device_id';
+const USER_KEY = 'suraksha_user';
+
+function generateDeviceId(): string {
+  return 'uid_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+}
+
+async function getOrCreateDeviceId(): Promise<string> {
+  let id = await AsyncStorage.getItem(DEVICE_ID_KEY);
+  if (!id) {
+    id = generateDeviceId();
+    await AsyncStorage.setItem(DEVICE_ID_KEY, id);
+  }
+  return id;
+}
+
+function joinedDateStr(): string {
+  return new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
-      if (firebaseUser) {
-        try {
-          const ref = doc(db, 'users', firebaseUser.uid);
-          const snap = await getDoc(ref);
-          if (snap.exists()) {
-            setUser({ id: firebaseUser.uid, ...snap.data() } as User);
-          }
-        } catch (e) {
-          console.error('Failed to load user profile:', e);
-        }
-      } else {
-        setUser(null);
-      }
-      setIsLoading(false);
-    });
-    return unsub;
+    loadUser();
   }, []);
 
-  const login = async (phone: string, name?: string) => {
-    setIsLoading(true);
+  const loadUser = async () => {
     try {
-      const cred = await signInAnonymously(auth);
-      const uid = cred.user.uid;
-      const profile: Omit<User, 'id'> = {
-        name: name || 'Citizen',
-        phone,
-        city: 'New Delhi',
-        reportsCount: 0,
-        joinedDate: joinedDateStr(),
-      };
+      const cached = await AsyncStorage.getItem(USER_KEY);
+      if (cached) {
+        const parsed: User = JSON.parse(cached);
+        setUser(parsed);
+        syncFromFirestore(parsed.id).catch(() => {});
+      }
+    } catch (e) {
+      console.error('Failed to load user:', e);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const syncFromFirestore = async (uid: string) => {
+    try {
+      const ref = doc(db, 'users', uid);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        const remote = { id: uid, ...snap.data() } as User;
+        setUser(remote);
+        await AsyncStorage.setItem(USER_KEY, JSON.stringify(remote));
+      }
+    } catch {
+    }
+  };
+
+  const login = async (phone: string, name?: string) => {
+    const uid = await getOrCreateDeviceId();
+    const profile: User = {
+      id: uid,
+      name: name || 'Citizen',
+      phone,
+      city: 'New Delhi',
+      reportsCount: 0,
+      joinedDate: joinedDateStr(),
+    };
+
+    setUser(profile);
+    await AsyncStorage.setItem(USER_KEY, JSON.stringify(profile));
+
+    try {
       const ref = doc(db, 'users', uid);
       const snap = await getDoc(ref);
       if (!snap.exists()) {
         await setDoc(ref, { ...profile, createdAt: serverTimestamp() });
       } else {
         await updateDoc(ref, { phone, name: name || snap.data().name });
+        const fresh = { id: uid, ...snap.data(), phone, name: name || snap.data().name } as User;
+        setUser(fresh);
+        await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
       }
-      const fresh = await getDoc(ref);
-      setUser({ id: uid, ...fresh.data() } as User);
     } catch (e) {
-      console.error('Login failed:', e);
-      throw e;
-    } finally {
-      setIsLoading(false);
+      console.warn('Firestore sync failed, using local profile:', e);
     }
   };
 
   const logout = async () => {
-    await signOut(auth);
+    await AsyncStorage.removeItem(USER_KEY);
     setUser(null);
   };
 
@@ -96,12 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     const updated = { ...user, ...updates };
     setUser(updated);
+    await AsyncStorage.setItem(USER_KEY, JSON.stringify(updated));
     try {
-      const ref = doc(db, 'users', user.id);
       const { id, ...rest } = updated;
-      await updateDoc(ref, rest as Record<string, unknown>);
+      await updateDoc(doc(db, 'users', user.id), rest as Record<string, unknown>);
     } catch (e) {
-      console.error('Failed to update user:', e);
+      console.warn('Firestore updateUser failed:', e);
     }
   };
 
