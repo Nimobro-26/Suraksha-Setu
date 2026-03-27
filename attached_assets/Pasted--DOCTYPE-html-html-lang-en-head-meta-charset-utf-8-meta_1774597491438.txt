@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SurakshaSetu - Risk Map</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#003366",
+                        "background-light": "#f5f7f8",
+                        "background-dark": "#0f1923",
+                        "risk-high": "#ef4444",
+                        "risk-moderate": "#f59e0b",
+                        "risk-low": "#10b981",
+                    },
+                    fontFamily: {
+                        "display": ["Inter"]
+                    },
+                    borderRadius: {"DEFAULT": "0.5rem", "lg": "1rem", "xl": "1.5rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<style>
+        .map-gradient-overlay {
+            background: radial-gradient(circle at 30% 40%, rgba(239, 68, 68, 0.4) 0%, transparent 25%),
+                        radial-gradient(circle at 70% 60%, rgba(245, 158, 11, 0.3) 0%, transparent 30%),
+                        radial-gradient(circle at 50% 20%, rgba(16, 185, 129, 0.2) 0%, transparent 20%);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100">
+<div class="relative flex h-screen w-full flex-col overflow-hidden bg-background-light dark:bg-background-dark">
+<!-- Map Background Layer -->
+<div class="absolute inset-0 z-0 bg-slate-200 dark:bg-slate-800" data-location="New Delhi City Map" style="">
+<div class="absolute inset-0 map-gradient-overlay"></div>
+<!-- Mock Map Grid Lines -->
+<div class="absolute inset-0 opacity-10" style="background-image: linear-gradient(#003366 1px, transparent 1px), linear-gradient(90deg, #003366 1px, transparent 1px); background-size: 40px 40px;"></div>
+</div>
+<!-- Top Header & Search -->
+<div class="relative z-10 px-4 pt-4">
+<div class="flex flex-col gap-3">
+<div class="flex items-center justify-between bg-white/90 dark:bg-background-dark/90 backdrop-blur-md p-3 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-primary dark:text-slate-100">menu</span>
+<h1 class="text-lg font-bold text-primary dark:text-slate-100">SurakshaSetu</h1>
+</div>
+<div class="flex gap-2">
+<button class="p-2 rounded-full bg-slate-100 dark:bg-slate-800">
+<span class="material-symbols-outlined text-slate-600 dark:text-slate-300">layers</span>
+</button>
+</div>
+</div>
+<label class="flex flex-col w-full shadow-lg">
+<div class="flex w-full items-stretch rounded-xl h-12 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+<div class="flex items-center justify-center pl-4 text-slate-400">
+<span class="material-symbols-outlined">search</span>
+</div>
+<input class="form-input flex w-full border-none bg-transparent focus:ring-0 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-base font-normal px-3" placeholder="Search risky zones or intersections" value="Connaught Place, New Delhi"/>
+<div class="flex items-center justify-center pr-4 text-slate-400 border-l border-slate-100 dark:border-slate-700 ml-2">
+<span class="material-symbols-outlined">mic</span>
+</div>
+</div>
+</label>
+</div>
+</div>
+<!-- Floating Action Buttons -->
+<div class="absolute right-4 top-1/2 -translate-y-1/2 flex flex-col gap-3 z-10">
+<button class="flex size-12 items-center justify-center rounded-xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-700 dark:text-slate-200">my_location</span>
+</button>
+<div class="flex flex-col bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+<button class="flex size-12 items-center justify-center border-b border-slate-100 dark:border-slate-700">
+<span class="material-symbols-outlined text-slate-700 dark:text-slate-200">add</span>
+</button>
+<button class="flex size-12 items-center justify-center">
+<span class="material-symbols-outlined text-slate-700 dark:text-slate-200">remove</span>
+</button>
+</div>
+</div>
+<!-- Risk Legend Floating -->
+<div class="absolute left-4 bottom-72 z-10 flex flex-col gap-1 p-2 bg-white/90 dark:bg-background-dark/90 backdrop-blur-md rounded-lg shadow-md text-[10px] font-bold uppercase tracking-wider border border-slate-200 dark:border-slate-700">
+<div class="flex items-center gap-2">
+<span class="size-2 rounded-full bg-risk-high"></span>
+<span>High Risk</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="size-2 rounded-full bg-risk-moderate"></span>
+<span>Moderate</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="size-2 rounded-full bg-risk-low"></span>
+<span>Safe</span>
+</div>
+</div>
+<!-- Bottom Sliding Panel (Peek View) -->
+<div class="absolute bottom-16 left-0 w-full z-20">
+<div class="mx-auto w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.1)] border-t border-slate-200 dark:border-slate-700">
+<!-- Drag Handle -->
+<div class="flex w-full items-center justify-center py-3">
+<div class="h-1.5 w-12 rounded-full bg-slate-200 dark:bg-slate-700"></div>
+</div>
+<div class="px-6 pb-8">
+<div class="flex items-start justify-between mb-4">
+<div>
+<h3 class="text-xl font-bold text-slate-900 dark:text-slate-100">Current Location Analysis</h3>
+<p class="text-sm text-slate-500">Outer Circle, Connaught Place</p>
+</div>
+<div class="bg-risk-high/10 px-3 py-1 rounded-full border border-risk-high/20">
+<span class="text-risk-high text-xs font-bold">LIVE ALERT</span>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-4 mb-6">
+<div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-100 dark:border-slate-700">
+<p class="text-xs text-slate-500 uppercase font-bold mb-1">Risk Score</p>
+<div class="flex items-baseline gap-1">
+<span class="text-3xl font-black text-risk-high">78</span>
+<span class="text-xs font-medium text-risk-high">/100</span>
+</div>
+<p class="text-[10px] text-risk-high font-bold mt-1">CRITICAL ZONE</p>
+</div>
+<div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-100 dark:border-slate-700">
+<p class="text-xs text-slate-500 uppercase font-bold mb-1">Trend</p>
+<div class="flex items-center gap-2 text-risk-high">
+<span class="material-symbols-outlined text-3xl">trending_up</span>
+<span class="text-lg font-bold">Rising</span>
+</div>
+<p class="text-[10px] text-slate-400 font-medium mt-1">+12% from last month</p>
+</div>
+</div>
+<div class="space-y-3">
+<div class="flex items-center gap-3 p-3 bg-primary/5 dark:bg-primary/20 rounded-xl border border-primary/10">
+<span class="material-symbols-outlined text-primary dark:text-slate-200">warning</span>
+<div class="flex-1">
+<p class="text-xs font-bold text-primary dark:text-slate-200 uppercase">Main Causes</p>
+<p class="text-sm font-medium text-slate-700 dark:text-slate-300">Poor Lighting &amp; Sharp Turn Ahead</p>
+</div>
+</div>
+<button class="w-full bg-primary hover:bg-primary/90 text-white font-bold py-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2">
+<span>Get Safer Route</span>
+<span class="material-symbols-outlined">directions_car</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Navigation Bar -->
+<div class="absolute bottom-0 left-0 w-full bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 z-30">
+<div class="flex gap-2 px-4 pb-2 pt-2">
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-400 dark:text-slate-500" href="#">
+<span class="material-symbols-outlined text-[24px]">home</span>
+<p class="text-[10px] font-medium leading-none">Home</p>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-primary dark:text-slate-100" href="#">
+<span class="material-symbols-outlined text-[24px] font-variation-fill">map</span>
+<p class="text-[10px] font-bold leading-none">Risk Map</p>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-400 dark:text-slate-500" href="#">
+<div class="relative">
+<span class="material-symbols-outlined text-[24px]">notifications</span>
+<span class="absolute -top-1 -right-1 size-2 bg-risk-high rounded-full border-2 border-white dark:border-slate-900"></span>
+</div>
+<p class="text-[10px] font-medium leading-none">Alerts</p>
+</a>
+<a class="flex flex-1 flex-col items-center justify-center gap-1 text-slate-400 dark:text-slate-500" href="#">
+<span class="material-symbols-outlined text-[24px]">account_circle</span>
+<p class="text-[10px] font-medium leading-none">Profile</p>
+</a>
+</div>
+</div>
+</div>
+</body></html>
